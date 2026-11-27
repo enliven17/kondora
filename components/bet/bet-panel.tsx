@@ -13,6 +13,7 @@ import { useKondoraAccount } from "@/hooks/use-kondora-account";
 import { useLiveMarket } from "@/hooks/use-live-market";
 import { useNow } from "@/hooks/use-now";
 import { formatCents, formatLeverage, formatNumber, formatPct, formatUsd, formatUsdSigned } from "@/lib/format";
+import { haptic } from "@/lib/haptics";
 import { amm } from "@/lib/kondora";
 import { type CapParams, type CapReason, leverageCap, maxFeasibleLeverage, maxFeasibleMargin, PROTOCOL, quoteBet, sidePrice } from "@/lib/leverage";
 import type { TxLink as TxLinkData } from "@/lib/trade";
@@ -152,6 +153,7 @@ export function BetPanel({ market, initialSide = "yes", initialAmount = 5, serve
     setPending(false);
     void reload();
     if (!result.ok) {
+      haptic("error");
       setError(result.error);
       setErrorTx(result.tx ?? null);
       return;

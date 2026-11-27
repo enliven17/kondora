@@ -11,10 +11,10 @@ const SOCIALS = [
   },
 ] as const;
 
-/** Fixed bottom bar: connection status, stack, network and socials. */
+/** Fixed bottom bar: connection status, stack, network and socials. From md up; phones get the tab bar. */
 export function StatusBar() {
   return (
-    <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-line/10 bg-ink/80 backdrop-blur-xl">
+    <footer className="fixed inset-x-0 bottom-0 z-40 hidden border-t border-line/10 bg-ink/80 backdrop-blur-xl md:block">
       <div className="mx-auto flex h-[var(--app-status-h)] max-w-[100rem] items-center gap-3 px-3 text-xs sm:px-5">
         <span className="font-semibold text-online">Online</span>
         <span aria-hidden="true" className="h-3.5 w-px bg-line/15" />

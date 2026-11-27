@@ -6,6 +6,15 @@
 :root {
   --app-header-h: 4rem;
   --app-status-h: 2.25rem;
+  --app-tabbar-h: 3.5rem;
+  /* Fixed chrome at the bottom of the screen: the status bar from md up, the tab bar below it. */
+  --app-bottom-h: var(--app-status-h);
+}
+
+@media (max-width: 767.98px) {
+  :root {
+    --app-bottom-h: calc(var(--app-tabbar-h) + env(safe-area-inset-bottom));
+  }
 }
 
 /* ------------------------------------------------------------ Backdrop */

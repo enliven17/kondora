@@ -2,9 +2,11 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
+import { haptic } from "@/lib/haptics";
+
 /**
  * Tactile and audio feedback for betting interactions.
- * Haptics use navigator.vibrate where available (Android). Sound is opt-in,
+ * Haptics come from lib/haptics (navigator.vibrate where available). Sound is opt-in,
  * persisted in localStorage, and synthesized with WebAudio (no assets).
  */
 
@@ -54,16 +56,6 @@ function blip(freq: number, duration: number, gain: number, type: OscillatorType
   osc.stop(ac.currentTime + duration);
 }
 
-function vibrate(pattern: number | number[]) {
-  if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-    try {
-      navigator.vibrate(pattern);
-    } catch {
-      /* unsupported in this context */
-    }
-  }
-}
-
 export function useFeedback() {
   const sound = useSyncExternalStore(subscribe, readSound, () => false);
 
@@ -81,7 +73,7 @@ export function useFeedback() {
   /** Small detent, e.g. leverage passing a step. `strong` for whole numbers. */
   const tick = useCallback(
     (strong = false) => {
-      vibrate(strong ? 12 : 4);
+      haptic("tick");
       if (sound) blip(strong ? 660 : 520, strong ? 0.05 : 0.025, strong ? 0.05 : 0.025);
     },
     [sound],
@@ -89,7 +81,7 @@ export function useFeedback() {
 
   /** Confirmed trade. */
   const success = useCallback(() => {
-    vibrate([10, 40, 18]);
+    haptic("success");
     if (sound) {
       blip(523.25, 0.12, 0.05, "sine");
       window.setTimeout(() => blip(783.99, 0.22, 0.05, "sine"), 90);

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { BetPanel } from "@/components/bet/bet-panel";
-import { MobileBetBar } from "@/components/bet/mobile-bet-bar";
+import { BetSheet } from "@/components/bet/bet-sheet";
 import { MarketHeader } from "@/components/markets/market-header";
 import { LiveActivity } from "@/components/markets/live-activity";
 import { OracleTrail, RelatedMarkets, RulesSection } from "@/components/markets/market-sections";
@@ -51,13 +51,9 @@ export default async function MarketPage({ params, searchParams }: PageProps<"/m
       </div>
 
       <aside aria-label="Trade" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <div
-          id="bet"
-          data-lenis-prevent
-          className="scroll-mt-[calc(var(--app-header-h)+1rem)] lg:self-start lg:rounded-xl [@media(min-width:1024px)_and_(min-height:960px)]:sticky [@media(min-width:1024px)_and_(min-height:960px)]:top-[calc(var(--app-header-h)+1rem)]"
-        >
+        <BetSheet enabled={open} yesPrice={market.yesPrice}>
           <BetPanel market={toListItem(market)} initialSide={initialSide} initialAmount={initialAmount} serverNow={serverNow} />
-        </div>
+        </BetSheet>
       </aside>
 
       <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-start-2">
@@ -67,8 +63,6 @@ export default async function MarketPage({ params, searchParams }: PageProps<"/m
         <LiveActivity marketId={market.id} initial={activity} />
         <RelatedMarkets markets={related} />
       </div>
-
-      {open && <MobileBetBar yesPrice={market.yesPrice} />}
     </div>
   );
 }
