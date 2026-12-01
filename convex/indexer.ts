@@ -14,14 +14,28 @@ import { baseConnection, erConnection } from "../lib/kondora/server";
 const TICK_EVERY = 15 * 60;
 
 async function newEvents(conn: Connection, chainId: number, cursor: string | null) {
-  const sigs = await conn.getSignaturesForAddress(marketPda(BigInt(chainId)), { limit: 25, ...(cursor ? { until: cursor } : {}) });
-  const out: { sig: string; events: ReturnType<typeof eventsFromLogs> }[] = [];
-  for (const s of [...sigs].reverse()) {
-    if (s.err) continue;
-    const tx = await conn.getTransaction(s.signature, { maxSupportedTransactionVersion: 0 }).catch(() => null);
-    out.push({ sig: s.signature, events: eventsFromLogs(tx?.meta?.logMessages ?? []) });
+  const pda = marketPda(BigInt(chainId));
+  const allSigs: Awaited<ReturnType<Connection["getSignaturesForAddress"]>> = [];
+  let before: string | undefined;
+  for (let page = 0; page < 4; page++) {
+    const batch = await conn.getSignaturesForAddress(pda, { limit: 25, ...(cursor ? { until: cursor } : {}), ...(before ? { before } : {}) });
+    allSigs.push(...batch);
+    if (batch.length < 25) break;
+    before = batch[batch.length - 1].signature;
   }
-  return { out, head: sigs.length ? sigs[0].signature : cursor };
+  const out: { sig: string; events: ReturnType<typeof eventsFromLogs> }[] = [];
+  let head = cursor;
+  for (const s of [...allSigs].reverse()) {
+    if (s.err) {
+      head = s.signature;
+      continue;
+    }
+    const tx = await conn.getTransaction(s.signature, { maxSupportedTransactionVersion: 0 }).catch(() => null);
+    if (!tx) break; // Stop advancing cursor on transient RPC miss so we retry next tick without losing trades.
+    out.push({ sig: s.signature, events: eventsFromLogs(tx.meta?.logMessages ?? []) });
+    head = s.signature;
+  }
+  return { out, head };
 }
 
 export async function runIndexer(ctx: ActionCtx): Promise<string> {
@@ -75,7 +89,7 @@ export async function runIndexer(ctx: ActionCtx): Promise<string> {
 
   let traded = 0;
   for (const { row: m, delegated } of changed) {
-    const cursorName = `sig:${m.chainId}`;
+    const cursorName = `sig:${delegated ? "er" : "base"}:${m.chainId}`;
     const cursor = await ctx.runQuery(internal.markets.getCursor, { name: cursorName });
     const { out, head } = await newEvents(delegated ? er : base, m.chainId, cursor);
     const tradeRows = out.flatMap(({ sig, events }) =>

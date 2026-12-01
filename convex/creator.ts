@@ -16,7 +16,8 @@ export const run = internalAction({
   args: {},
   handler: async (ctx) => {
     if (off() || !process.env.CREATOR_SECRET) return "off";
-    if (!(await ctx.runMutation(internal.markets.acquireLock, { name: "creator", ttlMs: 10 * 60_000 }))) return "locked";
+    const lockToken = await ctx.runMutation(internal.markets.acquireLock, { name: "creator", ttlMs: 10 * 60_000 });
+    if (!lockToken) return "locked";
     let opened = 0;
     let note = "";
     try {
@@ -107,7 +108,7 @@ export const run = internalAction({
       await ctx.runMutation(internal.markets.agentRun, { agent: "Creator", role: "creator", ok: false, note: String(e) });
       throw e;
     } finally {
-      await ctx.runMutation(internal.markets.releaseLock, { name: "creator" });
+      await ctx.runMutation(internal.markets.releaseLock, { name: "creator", token: lockToken });
     }
   },
 });

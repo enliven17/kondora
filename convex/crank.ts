@@ -52,8 +52,8 @@ export async function runCrank(ctx: ActionCtx): Promise<string> {
       }
 
       // Return the House's share of resolved markets.
-      for (const m of await ctx.runQuery(internal.markets.byStatus, { status: "resolved" })) {
-        if (m.swept || m.chainId === undefined) continue;
+      for (const m of await ctx.runQuery(internal.markets.unsweptResolved, {})) {
+        if (m.chainId === undefined) continue;
         try {
           const info = await base.getAccountInfo(marketPda(BigInt(m.chainId)));
           if (!info || info.owner.equals(DELEGATION_PROGRAM_ID)) continue;

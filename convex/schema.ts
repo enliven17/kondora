@@ -42,12 +42,15 @@ export default defineSchema({
     /** Council backoff: failed resolve attempts and when the next one may run. */
     oracleTries: v.optional(v.number()),
     oracleNextAt: v.optional(v.number()),
+    /** Rolling 24-point sparkline updated by the indexer so list queries read 0 ticks. */
+    sparkline: v.optional(v.array(v.object({ t: v.number(), p: v.number(), v: v.number() }))),
     updatedAt: v.number(),
   })
     .index("by_key", ["key"])
     .index("by_chain", ["chainId"])
     .index("by_status", ["status"])
     .index("by_status_close", ["status", "closeTime"])
+    .index("by_status_swept", ["status", "swept"])
     .index("by_category_status", ["category", "status"]),
 
   ticks: defineTable({ marketId: v.id("markets"), t: v.number(), p: v.number(), v: v.number() }).index("by_market_t", ["marketId", "t"]),
@@ -67,6 +70,7 @@ export default defineSchema({
   })
     .index("by_market_t", ["marketId", "t"])
     .index("by_owner_t", ["owner", "t"])
+    .index("by_owner_market", ["owner", "marketId"])
     .index("by_t", ["t"])
     .index("by_sig", ["sig"]),
 
@@ -120,7 +124,7 @@ export default defineSchema({
 
   rateLimits: defineTable({ key: v.string(), windowStart: v.number(), count: v.number() }).index("by_key", ["key"]).index("by_window", ["windowStart"]),
 
-  locks: defineTable({ name: v.string(), until: v.number() }).index("by_name", ["name"]),
+  locks: defineTable({ name: v.string(), until: v.number(), token: v.optional(v.string()) }).index("by_name", ["name"]),
   cursors: defineTable({ name: v.string(), value: v.string() }).index("by_name", ["name"]),
 
   /** Traded notional per UTC day (unix seconds of the day start), kept as trades are indexed. */
