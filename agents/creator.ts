@@ -13,9 +13,9 @@ import { Candidate, Category, DAY, nowSec } from "./types";
 
 export const CATEGORIES: Category[] = ["crypto", "macro", "sports", "esports", "politics", "world", "tech", "culture"];
 
-/** Desired number of open markets per category. Focused for deep devnet liquidity. */
+/** Desired number of open markets per category. House liquidity is the real cap. */
 export const TARGETS: Record<Category, number> = {
-  crypto: 1, macro: 1, sports: 1, esports: 1, politics: 1, world: 1, tech: 1, culture: 1,
+  crypto: 4, macro: 2, sports: 4, esports: 2, politics: 3, world: 3, tech: 2, culture: 2,
 };
 
 const BANNED = /\b(die|dies|death|dead|killed|assassinat|suicide|shooting|terror attack|murder|overdose|kidnap)\b/i;
@@ -108,6 +108,7 @@ Write up to ${max} questions. Each must:
 - be a forward-looking YES/NO question that is genuinely uncertain (probability between 0.1 and 0.9),
 - settle objectively from public reporting between 1 and 14 days from now, with an explicit deadline in the question,
 - name what counts as YES in "criteria" and list 1 to 3 https source URLs to check, only from these domains: ${TRUSTED_HINT},
+- ask only about events, products, bills and people named in the headlines; never invent names, code names, bill numbers or scheduled events (the council must be able to find reporting on it),
 - avoid death, violence against people, health of individuals, or anything defamatory,
 - use plain neutral wording, no em dashes.
 Categories: ${CATEGORIES.join(", ")}.
