@@ -21,6 +21,7 @@ const SORTS: Array<{ value: SortKey; label: string }> = [
 export const QUICK_AMOUNTS = [5, 10, 25] as const;
 
 type Filter = Category | "all";
+type Status = "live" | "ended";
 
 function sortMarkets(list: Market[], sort: SortKey) {
   const openFirst = (a: Market, b: Market) => Number(b.state === "open") - Number(a.state === "open");
@@ -34,10 +35,15 @@ function sortMarkets(list: Market[], sort: SortKey) {
 }
 
 export function MarketsTable({ markets: initial, initialCategory, serverNow }: { markets: Market[]; initialCategory?: Category; serverNow: number }) {
-  const markets = useLiveMarketList(initial);
+  const all = useLiveMarketList(initial);
+  const ended = useMemo(() => all.filter((m) => m.state !== "open").length, [all]);
   const [category, setCategory] = useState<Filter>(initialCategory ?? "all");
+  const [status, setStatus] = useState<Status>("live");
   const [sort, setSort] = useState<SortKey>("trending");
   const [amount, setAmount] = useState<number>(QUICK_AMOUNTS[1]);
+
+  // Ended markets stay out of the default view; the Status filter brings them back.
+  const markets = useMemo(() => all.filter((m) => (m.state === "open") === (status === "live")), [all, status]);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: markets.length };
@@ -69,6 +75,10 @@ export function MarketsTable({ markets: initial, initialCategory, serverNow }: {
           ...CATEGORIES.map(c => ({ value: c, label: CATEGORY_META[c].label, count: counts[c] ?? 0, icon: CATEGORY_META[c].cover })),
         ]} />
         <div className="flex min-w-0 items-center gap-0.5 text-sm text-mauve">
+          <Select<Status> label="Status" value={status} onChange={setStatus} align="end" options={[
+            { value: "live", label: "Live", count: all.length - ended },
+            { value: "ended", label: "Ended", count: ended },
+          ]} />
           <span className="hidden xs:inline">Sort</span>
           <Select label="Sort" value={sort} onChange={setSort} options={SORTS} align="end" />
         </div>
@@ -106,7 +116,7 @@ export function MarketsTable({ markets: initial, initialCategory, serverNow }: {
         <span className="w-[8.875rem] shrink-0 text-right">Bet</span>
       </div>
 
-      {markets.length === 0 ? (
+      {all.length === 0 ? (
         <NoMarkets />
       ) : visible.length > 0 ? (
         <ul className="divide-y divide-line/[0.07]">
@@ -117,7 +127,7 @@ export function MarketsTable({ markets: initial, initialCategory, serverNow }: {
       ) : (
         <div className="px-5 py-14 text-center">
           <p className="text-lg font-semibold text-fg">No markets here yet.</p>
-          <p className="mt-1 text-sm text-muted">Agents open new markets through the day. Try another category.</p>
+          <p className="mt-1 text-sm text-muted">Agents open new markets through the day. Try another category{status === "live" && ended > 0 ? " or switch to Ended" : ""}.</p>
         </div>
       )}
     </Panel>
