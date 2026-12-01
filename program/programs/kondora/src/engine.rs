@@ -176,6 +176,7 @@ pub fn open(
 
     if pos.debt > 0 {
         require!(!health(m, &pos, now)?.liquidatable, KondoraError::Unhealthy);
+        require!(!mark_health(m, &pos, now)?.liquidatable, KondoraError::Unhealthy);
         // Size cap: the position must stay healthy even after liquidity decays
         // to its floor, so a leveraged position is always small next to market
         // depth and its forced sale cannot be farmed by a sandwich.
@@ -279,6 +280,9 @@ pub fn close_slot(
     }
     if all {
         pos = Position::default();
+    } else if require_solvent && pos.debt > 0 {
+        // Prevent slicing off the top of the curve while leaving an underwater remainder.
+        require!(!health(m, &pos, now)?.liquidatable, KondoraError::Unhealthy);
     }
     u.positions[slot] = pos;
     u.balance = u.balance.checked_add(to_user).ok_or(KondoraError::Math)?;
@@ -435,7 +439,8 @@ pub fn close_market(m: &mut Market, now: i64) -> Result<()> {
     require!(m.state == ST_OPEN, KondoraError::WrongState);
     require!(now >= m.close_time, KondoraError::TradingStillOpen);
     require!(m.debt_positions == 0 && m.open_debt == 0, KondoraError::DebtOutstanding);
-    update_mark(m, now);
+    // Clamp mark decay to close_time so late keepers cannot let a last-second push drift final_price_yes.
+    update_mark(m, m.close_time);
     m.state = ST_CLOSED;
     // Time-weighted, so a last-second push cannot set the INVALID payout.
     m.final_price_yes = price(m.mark_z, Side::Yes);

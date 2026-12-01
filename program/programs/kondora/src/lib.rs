@@ -433,11 +433,17 @@ pub mod kondora {
     /// freezes the final mark and returns the market to the base layer.
     pub fn undelegate_market(ctx: Context<UndelegateMarket>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
-        engine::close_market(&mut ctx.accounts.market, now)?;
-        emit!(MarketClosed {
-            id: ctx.accounts.market.id,
-            final_price_yes: ctx.accounts.market.final_price_yes,
-        });
+        match ctx.accounts.market.state {
+            ST_OPEN => {
+                engine::close_market(&mut ctx.accounts.market, now)?;
+                emit!(MarketClosed {
+                    id: ctx.accounts.market.id,
+                    final_price_yes: ctx.accounts.market.final_price_yes,
+                });
+            }
+            ST_CLOSED => {}
+            _ => return err!(KondoraError::WrongState),
+        }
         ctx.accounts.market.exit(&crate::ID)?;
         MagicIntentBundleBuilder::new(
             ctx.accounts.payer.to_account_info(),
