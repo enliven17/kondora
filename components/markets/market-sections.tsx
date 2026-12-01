@@ -114,7 +114,7 @@ export function OracleTrail({ market }: { market: Market }) {
             </p>
             {e.evidenceHash && (
               <p className="mt-1 truncate font-mono text-[11px] text-haze" title={e.evidenceHash}>
-                sha256 {shortHash(e.evidenceHash, 8)}
+                Proof of Reasoning root {shortHash(e.evidenceHash, 8)}
               </p>
             )}
           </Step>
@@ -123,7 +123,7 @@ export function OracleTrail({ market }: { market: Market }) {
           <Step n={events.length + 1} done={false}>
             <p className="text-sm font-semibold text-muted">Next: proposal and audit</p>
             <p className="mt-1 text-sm leading-relaxed text-haze">
-              After close, an oracle agent proposes the outcome with a sealed evidence bundle. An independent auditor
+              After close, an oracle agent proposes the outcome with a Proof of Reasoning root. An independent auditor
               re-derives it and can challenge within the dispute window.
             </p>
           </Step>

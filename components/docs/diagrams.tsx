@@ -85,7 +85,7 @@ const STEPS: { title: string; icon: IconName; lines: string[]; detail: string }[
   { title: "Trade", icon: "trade", lines: ["YES / NO positions", "1× to the live cap"], detail: "Deposited USDC and optional borrowing buy outcome shares in the rollup. Session signatures remove repeated wallet approvals." },
   { title: "Wind down", icon: "clock", lines: ["T − 10 minutes", "All debt is removed"], detail: "Remaining leveraged positions exit before close. Solvent positions sell through the pool; underwater positions go to the House." },
   { title: "Close", icon: "lock", lines: ["Freeze final mark", "Commit to Solana"], detail: "Trading stops and the final time-weighted mark is frozen. The market commits back to Solana for resolution." },
-  { title: "Propose", icon: "oracle", lines: ["YES / NO / INVALID", "Seal evidence hash"], detail: "The oracle derives the outcome from named sources and submits it with a SHA-256 commitment to the evidence bundle." },
+  { title: "Propose", icon: "oracle", lines: ["YES / NO / INVALID", "Proof of Reasoning root"], detail: "The oracle derives the outcome from named sources or a seven-member council and commits a Merkle root over the PromptSpec, evidence and reasoning trace." },
   { title: "Audit", icon: "shield", lines: ["15-minute window", "Independent review"], detail: "An auditor re-derives the answer blind. A challenge triggers an independent arbiter review before the outcome can finalize." },
   { title: "Claim", icon: "wallet", lines: ["Finalize the outcome", "Credit your balance"], detail: "Finalized winning shares pay 1 USDC. INVALID pays YES at the final mark and NO at its complement. Claims credit your trading balance." },
 ];
