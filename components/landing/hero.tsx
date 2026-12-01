@@ -18,7 +18,19 @@ const DESKTOP_SRCSET = artSrcSet("/art/hero.webp", 2400, [1280, 1600]);
 const MOBILE_SRCSET = artSrcSet("/art/hero-mobile.webp", 1080, [720]);
 const SIZES = "(min-width: 1760px) 1760px, 100vw";
 
-const BADGES = ["Solana", "MagicBlock"] as const;
+// Official white wordmarks, sized so they read at the same visual weight.
+const BADGES = [
+  { name: "Solana", src: "/brand/solana.svg", width: 81, height: 12 },
+  { name: "MagicBlock", src: "/brand/magicblock.svg", width: 77, height: 14 },
+] as const;
+
+function Badge({ name, src, width, height }: (typeof BADGES)[number]) {
+  return (
+    <span className="inline-flex items-center rounded-sm bg-ink/70 px-2.5 py-1.5">
+      <img src={src} alt={name} width={width} height={height} style={{ height }} className="w-auto" />
+    </span>
+  );
+}
 
 export function Hero() {
   const ref = useRef<HTMLElement>(null);
@@ -79,9 +91,9 @@ export function Hero() {
           </div>
           <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-fg/15 pt-5 text-xs text-fg/75 sm:max-w-sm">
             <span>Built on</span>
-            <span className="rounded-sm bg-ink/70 px-2 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-fg">{BADGES[0]}</span>
+            <Badge {...BADGES[0]} />
             <span>and</span>
-            <span className="rounded-sm bg-ink/70 px-2 py-1 text-[11px] font-bold uppercase tracking-[0.08em] text-fg">{BADGES[1]}</span>
+            <Badge {...BADGES[1]} />
           </div>
         </div>
       </div>
