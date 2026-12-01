@@ -57,9 +57,16 @@ export async function auditProposal(m: OracleInput, proposed: Exclude<Verdict, "
     // collection. A verdict stands only when both agree; otherwise the audit is inconclusive.
     const spec = m.resolution;
     const evidence = await gatherEvidence(m.question, spec.sources, nowSec(), await planQueries(m.question, spec.criteria));
-    const jurors = (await Promise.all(AUDIT_JURORS.map((p) => blindJuror(m, spec.criteria, evidence, p).catch(() => null)))).filter((j) => j !== null).slice(0, 2);
+    // Sequential, stopping at two answers: each extra call spends the same free quotas the council needs.
+    const jurors: Awaited<ReturnType<typeof blindJuror>>[] = [];
+    for (const p of AUDIT_JURORS) {
+      if (jurors.length === 2) break;
+      const j = await blindJuror(m, spec.criteria, evidence, p).catch(() => null);
+      if (j) jurors.push(j);
+    }
     if (!jurors.length) throw new Error("no audit juror answered");
-    const agreed = jurors.every((j) => j.verdict === jurors[0].verdict);
+    // One juror alone never decides: a single model must not be able to dispute a market.
+    const agreed = jurors.length === 2 && jurors[0].verdict === jurors[1].verdict;
     verdict = agreed ? jurors[0].verdict : "pending";
     confidence = agreed ? Math.min(...jurors.map((j) => j.confidence)) : 0;
     reasoning = jurors.map((j) => `${j.model}: ${j.verdict.toUpperCase()} ${Math.round(j.confidence * 100)}%. ${j.reasoning}`).join(" | ").slice(0, 600);
