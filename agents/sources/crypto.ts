@@ -48,7 +48,10 @@ export async function cryptoCandidates(limit = 18): Promise<Candidate[]> {
   );
   const now = nowSec();
   const out: Candidate[] = [];
-  const picks = coins.filter((c) => !STABLES.has(c.symbol.toLowerCase()) && c.current_price > 0).slice(0, limit);
+  const ranked = coins.filter((c) => !STABLES.has(c.symbol.toLowerCase()) && c.current_price > 0).slice(0, limit);
+  // Settlement cross-checks Binance, so a coin without a Binance USDT pair could only ever resolve INVALID.
+  const listed = await Promise.all(ranked.map((c) => binanceAt(c.symbol.toUpperCase(), now - HOUR)));
+  const picks = ranked.filter((_, i) => listed[i] !== null);
   for (const c of picks) {
     const sym = c.symbol.toUpperCase();
     const vol = c.market_cap_rank <= 2 ? 0.55 : c.market_cap_rank <= 10 ? 0.75 : 0.95;
