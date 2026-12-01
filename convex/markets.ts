@@ -129,6 +129,7 @@ export const get = query({
         evidence: x.evidence,
         evidenceHash: x.evidenceHash,
         panel: x.panel,
+        por: x.por,
         t: x.t,
       })),
     };
@@ -295,6 +296,7 @@ export const addVerdict = internalMutation({
     evidenceHash: v.string(),
     panel: v.optional(v.any()),
     scores: v.optional(v.any()),
+    por: v.optional(v.any()),
   },
   handler: async (ctx, a) => {
     await ctx.db.insert("verdicts", { ...a, t: nowSec() });

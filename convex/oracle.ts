@@ -7,9 +7,10 @@ import { ActionCtx, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc } from "./_generated/dataModel";
 import { resolveMarket } from "../agents/oracle";
-import { auditProposal } from "../agents/audit";
 import { canonical, sha256Hex } from "../agents/http";
-import { PROPOSE_CONFIDENCE } from "../agents/oracle";
+import { auditProposal } from "../agents/audit";
+import { PROPOSE_CONFIDENCE, OracleInput, OracleResult } from "../agents/oracle";
+import { buildPor, promptSpec, reasoningSteps, verifyPor, ProofOfReasoning } from "../agents/por";
 import { OUTCOME, STATE, ix } from "../lib/kondora";
 import { baseConnection, erConnection, fetchMarket, hexToBytes, keypairFromEnv, sendIxs } from "../lib/kondora/server";
 
@@ -54,20 +55,26 @@ export const run = internalAction({
 
       // 2. Resolve closed markets.
       for (const m of await ctx.runQuery(internal.markets.byStatus, { status: "closed" })) {
-        if (m.chainId === undefined) continue;
+        if (m.chainId === undefined || (m.oracleNextAt ?? 0) > nowSec()) continue;
         try {
-          const r = await resolveMarket({ marketKey: m.key, question: m.question, rules: m.rules, closeTime: m.closeTime, resolution: m.resolution });
-          const evidenceHash = await sha256Hex(canonical({ market: m.key, verdict: r.verdict, evidence: r.evidence, panel: r.panel ?? null }));
+          const r = await resolveMarket(inputOf(m));
           if (r.verdict === "pending" || r.confidence < PROPOSE_CONFIDENCE) {
+            // A council pass costs a whole panel of LLM calls: back off 15 min, doubling, capped at 2 h.
+            if (m.resolution.kind === "council") {
+              const tries = (m.oracleTries ?? 0) + 1;
+              await ctx.runMutation(internal.markets.patch, { id: m._id, fields: { oracleTries: tries, oracleNextAt: nowSec() + Math.min(7200, 900 * 2 ** (tries - 1)) } });
+            }
             log.push(`#${m.chainId} pending: ${r.reasoning.slice(0, 80)}`);
             continue;
           }
+          const por = await proofOf(m, r);
+          const evidenceHash = por.root;
           await sendIxs(base, oracle, [
             ix.proposeResolution({ oracle: oracle.publicKey, marketId: BigInt(m.chainId), outcome: OUT[r.verdict], evidenceHash: hexToBytes(evidenceHash) }),
           ]);
           await ctx.runMutation(internal.markets.addVerdict, {
             marketId: m._id, role: "oracle", method: r.method, verdict: r.verdict, confidence: r.confidence,
-            reasoning: r.reasoning, evidence: r.evidence, evidenceHash, panel: r.panel, scores: r.scores,
+            reasoning: r.reasoning, evidence: r.evidence, evidenceHash, panel: r.panel, scores: r.scores, por,
           });
           await ctx.runMutation(internal.markets.patch, { id: m._id, fields: { status: "proposed", outcome: r.verdict, evidenceHash, proposedAt: nowSec() } });
           await ctx.runMutation(internal.markets.addTrail, {
@@ -126,6 +133,10 @@ export const run = internalAction({
 
 type Ctx = ActionCtx;
 
+const inputOf = (m: Doc<"markets">, suffix = ""): OracleInput => ({ marketKey: m.key + suffix, question: m.question, rules: m.rules, closeTime: m.closeTime, resolution: m.resolution });
+// The PromptSpec always uses the market's own key so every role commits to the same contract.
+const proofOf = (m: Doc<"markets">, r: OracleResult): Promise<ProofOfReasoning> => buildPor(promptSpec(inputOf(m)), r.evidence, reasoningSteps(r));
+
 async function markResolved(ctx: Ctx, m: Doc<"markets">, outcome: string, kind: "finalized" | "ruled", agent: string, note: string) {
   await ctx.runMutation(internal.markets.patch, { id: m._id, fields: { status: "resolved", outcome, resolvedAt: nowSec() } });
   await ctx.runMutation(internal.markets.addTrail, { marketId: m._id, kind, actor: kind === "ruled" ? "admin" : "oracle", agent, note: `${note}. Outcome ${outcome.toUpperCase()}.` });
@@ -136,11 +147,12 @@ async function arbitrate(ctx: Ctx, m: Doc<"markets">) {
   const admin = keypairFromEnv("ADMIN_SECRET");
   const base = baseConnection();
   const audit = await ctx.runQuery(internal.markets.lastVerdict, { marketId: m._id, role: "audit" });
-  const fresh = await resolveMarket({ marketKey: `${m.key}:arbiter`, question: m.question, rules: m.rules, closeTime: m.closeTime, resolution: m.resolution });
-  const evidenceHash = await sha256Hex(canonical({ market: m.key, arbiter: fresh.verdict, evidence: fresh.evidence }));
+  const fresh = await resolveMarket(inputOf(m, ":arbiter"));
+  const por = await proofOf(m, fresh);
+  const evidenceHash = por.root;
   await ctx.runMutation(internal.markets.addVerdict, {
     marketId: m._id, role: "arbiter", method: fresh.method, verdict: fresh.verdict, confidence: fresh.confidence,
-    reasoning: fresh.reasoning, evidence: fresh.evidence, evidenceHash, panel: fresh.panel,
+    reasoning: fresh.reasoning, evidence: fresh.evidence, evidenceHash, panel: fresh.panel, por,
   });
   let outcome: string | null = null;
   if (fresh.verdict !== "pending" && fresh.confidence >= 0.9 && audit && fresh.verdict === audit.verdict) outcome = fresh.verdict;
@@ -150,6 +162,19 @@ async function arbitrate(ctx: Ctx, m: Doc<"markets">) {
     ix.rule({ admin: admin.publicKey, marketId: BigInt(m.chainId!), outcome: OUT[outcome], evidenceHash: hexToBytes(evidenceHash) }),
   ]);
   await markResolved(ctx, m, outcome, "ruled", "Arbiter", `Dispute settled (${sig.slice(0, 8)})`);
+}
+
+/**
+ * Proof of Reasoning integrity: the on-chain evidence_hash must equal the root
+ * rebuilt from the stored PromptSpec, evidence and reasoning trace. Returns the
+ * reason when it does not, null when it holds or the proposal predates PoR.
+ */
+async function porTampered(ctx: Ctx, m: Doc<"markets">, onchainHex: string): Promise<string | null> {
+  const v = await ctx.runQuery(internal.markets.lastVerdict, { marketId: m._id, role: "oracle" });
+  if (!v?.por) return null;
+  if (v.evidenceHash !== onchainHex) return "Proof of Reasoning root does not match the on-chain evidence hash";
+  const ok = await verifyPor(onchainHex, promptSpec(inputOf(m)), { method: v.method, verdict: v.verdict, confidence: v.confidence, reasoning: v.reasoning, evidence: v.evidence, panel: v.panel });
+  return ok ? null : "Stored evidence or reasoning no longer rebuilds the committed Proof of Reasoning root";
 }
 
 /** Auditor: blind re-derivation of each fresh proposal, challenges when confident. */
@@ -167,12 +192,12 @@ async function runAudit(ctx: Ctx): Promise<string> {
           if (!live || live.account.state !== STATE.PROPOSED) continue;
           const deadline = Number(live.account.proposed_at + live.account.params.dispute_secs);
           if (nowSec() >= deadline - 20) continue;
-          const r = previous && previous.verdict !== "pending" && previous.verdict !== m.outcome && previous.confidence >= 0.9
+          const tampered = await porTampered(ctx, m, Buffer.from(live.account.evidence_hash).toString("hex"));
+          const r = tampered
+            ? { verdict: "invalid" as const, confidence: 1, agrees: false, challenge: true, method: "audit-por", reasoning: tampered }
+            : previous && previous.verdict !== "pending" && previous.verdict !== m.outcome && previous.confidence >= 0.9
             ? { ...previous, challenge: true, agrees: false }
-            : await auditProposal(
-            { marketKey: m.key, question: m.question, rules: m.rules, closeTime: m.closeTime, resolution: m.resolution },
-            m.outcome as "yes" | "no" | "invalid",
-          );
+            : await auditProposal(inputOf(m), m.outcome as "yes" | "no" | "invalid");
           const evidenceHash = await sha256Hex(canonical({ market: m.key, audit: r }));
           // Persist the verdict only once its challenge is on-chain. A failed
           // transaction must leave this proposal eligible for the next audit.

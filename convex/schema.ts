@@ -39,6 +39,9 @@ export default defineSchema({
     proposedAt: v.optional(v.number()),
     resolvedAt: v.optional(v.number()),
     lastError: v.optional(v.string()),
+    /** Council backoff: failed resolve attempts and when the next one may run. */
+    oracleTries: v.optional(v.number()),
+    oracleNextAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_key", ["key"])
@@ -89,6 +92,7 @@ export default defineSchema({
     evidenceHash: v.string(),
     panel: v.optional(v.any()),
     scores: v.optional(v.any()),
+    por: v.optional(v.any()),
     t: v.number(),
   }).index("by_market", ["marketId", "t"]),
 
