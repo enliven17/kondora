@@ -21,6 +21,7 @@ interface Store {
   listeners: Set<() => void>;
   timer: number;
   inflight: Promise<void> | null;
+  queued: boolean;
 }
 
 const IDLE: AccountState = { snap: null, loading: false, error: null };
@@ -29,7 +30,7 @@ const stores = new Map<string, Store>();
 function storeFor(owner: string): Store {
   let s = stores.get(owner);
   if (!s) {
-    s = { state: { snap: null, loading: true, error: null }, listeners: new Set(), timer: 0, inflight: null };
+    s = { state: { snap: null, loading: true, error: null }, listeners: new Set(), timer: 0, inflight: null, queued: false };
     stores.set(owner, s);
   }
   return s;
@@ -40,13 +41,21 @@ function set(store: Store, next: AccountState) {
   store.listeners.forEach((l) => l());
 }
 
-function refresh(owner: PublicKey): Promise<void> {
+function refresh(owner: PublicKey, force = false): Promise<void> {
   const store = storeFor(owner.toBase58());
-  store.inflight ??= readAccount(owner)
+  if (store.inflight) {
+    if (force) store.queued = true;
+    return store.inflight;
+  }
+  store.inflight = readAccount(owner)
     .then((snap) => set(store, { snap, loading: false, error: null }))
     .catch(() => set(store, { ...store.state, loading: false, error: "Could not read your account. Retrying." }))
     .finally(() => {
       store.inflight = null;
+      if (store.queued) {
+        store.queued = false;
+        void refresh(owner);
+      }
     });
   return store.inflight;
 }
@@ -89,7 +98,7 @@ export function useKondoraAccount() {
     [publicKey, signTransaction, signAllTransactions],
   );
 
-  const reload = useCallback(() => (publicKey ? refresh(publicKey) : Promise.resolve()), [publicKey]);
+  const reload = useCallback(() => (publicKey ? refresh(publicKey, true) : Promise.resolve()), [publicKey]);
 
   // Refresh when the tab comes back so balances are never stale after a faucet visit.
   useEffect(() => {

@@ -21,7 +21,7 @@ import type { AccountSnapshot } from "./account";
 import { baseConnection, erConnection, explorerTx, type Layer } from "./chain";
 import { amm, DEVNET_USDC, ix, PROGRAM_ID, type PositionData, userPda } from "./kondora";
 import type { LiveMarket } from "./live";
-import { clearSession, createSessionIx, saveSession } from "./session";
+import { clearSession, createSessionIx, isLive, saveSession, SESSION_TOP_UP_LAMPORTS } from "./session";
 import { friendlyError } from "./trade-errors";
 import type { Side } from "./types";
 
@@ -102,9 +102,13 @@ async function keySend(key: Keypair, ixs: TransactionInstruction[]): Promise<TxL
   return sendAndConfirm(conn, tx, "er", bh);
 }
 
+/** Active session only if its expiry margin still holds at send time. */
+const activeSession = (snap: AccountSnapshot) => (snap.session && isLive(snap.session.validUntil) ? snap.session : null);
+
 /** Trade on the ER with the session key when there is one, else with the wallet. */
 function erSend(wallet: TradeWallet, snap: AccountSnapshot, ixs: TransactionInstruction[]): Promise<TxLink> {
-  return snap.session ? keySend(snap.session.keypair, ixs) : walletSend(wallet, "er", ixs);
+  const session = activeSession(snap);
+  return session ? keySend(session.keypair, ixs) : walletSend(wallet, "er", ixs);
 }
 
 function fits(owner: PublicKey, ixs: TransactionInstruction[]): boolean {
@@ -150,7 +154,8 @@ export async function enableTrading({ wallet, snap, deposit }: EnableParams): Pr
   try {
     const amount = toMicro(Math.max(0, deposit));
     if (amount > snap.usdc) throw new TxFailed("That is more USDC than your wallet holds.");
-    if (snap.lamports < MIN_SOL_LAMPORTS) throw new TxFailed(LOW_SOL);
+    const minSol = MIN_SOL_LAMPORTS + (!snap.session ? SESSION_TOP_UP_LAMPORTS : 0);
+    if (snap.lamports < minSol) throw new TxFailed(!snap.session ? "Add a little SOL for network and session setup fees first (about 0.015 SOL)." : LOW_SOL);
     let delegated = snap.delegated;
     if (delegated && amount > 0n) {
       steps.push(await undelegate(wallet));
@@ -178,7 +183,7 @@ export async function enableTrading({ wallet, snap, deposit }: EnableParams): Pr
     }
     return done(steps);
   } catch (error) {
-    if (!snap.session && error instanceof TxFailed && !error.tx) clearSession(owner);
+    if (!snap.session && !steps.length && !(error instanceof TxFailed && error.tx)) clearSession(owner);
     return fail(error);
   }
 }
@@ -218,22 +223,23 @@ export interface PlaceBetParams {
 export async function placeBet({ wallet, snap, live, side, margin, leverage }: PlaceBetParams): Promise<TradeResult> {
   if (!snap.delegated) return { ok: false, error: "Enable trading first." };
   const marginMicro = toMicro(margin);
-  if (marginMicro < live.account.params.min_trade) return { ok: false, error: "Below the minimum trade of 0.1 USDC." };
+  if (marginMicro < live.account.params.min_trade) return { ok: false, error: `Below the minimum trade of ${amm.usdc(live.account.params.min_trade)} USDC.` };
   const levBps = Math.round(leverage * amm.BPS);
   const q = amm.quoteOpen(live.pool, sideNum(side), Number(marginMicro), levBps);
   if (!q || q.shares <= 0) return { ok: false, error: "The pool cannot fill this size. Try a smaller amount." };
   const minShares = (BigInt(q.shares) * (BPS - BigInt(SLIPPAGE_BPS))) / BPS;
+  const session = activeSession(snap);
   try {
     const link = await erSend(wallet, snap, [
       ix.openPosition({
-        signer: snap.session?.keypair.publicKey ?? wallet.publicKey,
+        signer: session?.keypair.publicKey ?? wallet.publicKey,
         authority: wallet.publicKey,
         marketId: live.account.id,
         side: sideNum(side),
         margin: marginMicro,
         levBps: BigInt(levBps),
         minShares,
-        sessionToken: snap.session?.token,
+        sessionToken: session?.token,
       }),
     ]);
     return done([link], amm.usdc(q.shares));
@@ -271,18 +277,19 @@ export async function closePosition({ wallet, snap, live, position, fractionBps 
   const expected = expectedCloseOut(live, position, fractionBps);
   if (expected <= 0 && position.debt > 0n) return { ok: false, error: "This position is underwater. Only liquidation can close it." };
   // Session-signed closes must carry a bound above zero.
-  const floor = snap.session ? 1 : 0;
+  const session = activeSession(snap);
+  const floor = session ? 1 : 0;
   const minOut = BigInt(Math.max(floor, Math.floor((expected * (amm.BPS - SLIPPAGE_BPS)) / amm.BPS)));
   try {
     const link = await erSend(wallet, snap, [
       ix.closePosition({
-        signer: snap.session?.keypair.publicKey ?? wallet.publicKey,
+        signer: session?.keypair.publicKey ?? wallet.publicKey,
         authority: wallet.publicKey,
         marketId: position.market_id,
         side: position.side,
         fractionBps: BigInt(fractionBps),
         minOut,
-        sessionToken: snap.session?.token,
+        sessionToken: session?.token,
       }),
     ]);
     return done([link]);
@@ -295,7 +302,7 @@ export async function closePosition({ wallet, snap, live, position, fractionBps 
 export async function claimPosition({ wallet, snap, marketId }: { wallet: TradeWallet; snap: AccountSnapshot; marketId: bigint }): Promise<TradeResult> {
   try {
     if (snap.delegated) {
-      const payer = snap.session?.keypair.publicKey ?? wallet.publicKey;
+      const payer = activeSession(snap)?.keypair.publicKey ?? wallet.publicKey;
       return done([await erSend(wallet, snap, [ix.claim({ payer, owner: wallet.publicKey, marketId })])]);
     }
     return done([await walletSend(wallet, "base", [ix.claim({ payer: wallet.publicKey, owner: wallet.publicKey, marketId })])]);
