@@ -27,6 +27,7 @@ const BADGES = [
 function Badge({ name, src, width, height }: (typeof BADGES)[number]) {
   return (
     <span className="inline-flex items-center rounded-sm bg-ink/70 px-2.5 py-1.5">
+      {/* eslint-disable-next-line @next/next/no-img-element -- tiny static SVG, the image optimizer is off */}
       <img src={src} alt={name} width={width} height={height} style={{ height }} className="w-auto" />
     </span>
   );

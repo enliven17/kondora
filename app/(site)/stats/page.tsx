@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { ButtonLink } from "@/components/ui/button";
+import { CARD, PixelBar, StatTile, pixels } from "@/components/ui/data-card";
 import { CATEGORY_META } from "@/lib/categories";
 import { NoMarkets } from "@/components/markets/no-markets";
 import { getDailyVolume, getMarkets, getStats } from "@/lib/data";
@@ -20,34 +21,37 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD",
 const int = new Intl.NumberFormat("en-US");
 const dayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
+// Pixel-bar fills, chosen to read on the light cards.
 const CATEGORY_COLOR: Record<Category, string> = {
-  crypto: "bg-petal-hot",
-  macro: "bg-acc",
-  sports: "bg-up",
-  esports: "bg-petal",
-  politics: "bg-gold",
-  world: "bg-online",
-  tech: "bg-down",
-  culture: "bg-muted",
+  crypto: "rgb(var(--petal-hot))",
+  macro: "rgb(var(--cocoa))",
+  sports: "rgb(var(--up))",
+  esports: "rgb(var(--mauve))",
+  politics: "rgb(var(--gold))",
+  world: "rgb(var(--online))",
+  tech: "rgb(var(--down))",
+  culture: "rgb(var(--mauve-soft))",
 };
 
-const OUTCOME_META: Record<Outcome, { label: string; color: string; text: string }> = {
-  yes: { label: "YES", color: "bg-up", text: "text-up" },
-  no: { label: "NO", color: "bg-down", text: "text-down" },
-  invalid: { label: "INVALID", color: "bg-muted", text: "text-muted" },
+const OUTCOME_META: Record<Outcome, { label: string; color: string }> = {
+  yes: { label: "YES", color: "rgb(var(--up))" },
+  no: { label: "NO", color: "rgb(var(--down))" },
+  invalid: { label: "INVALID", color: "rgb(var(--mauve))" },
 };
 
 function Card({ label, aside, className, children }: { label: string; aside?: string; className?: string; children: ReactNode }) {
   return (
-    <section className={cn("rounded-xl bg-cocoa p-5 text-fg sm:p-6", className)}>
-      <header className="flex items-baseline justify-between gap-4 border-b border-line/10 pb-4">
-        <h2 className="text-micro uppercase text-muted">{label}</h2>
-        {aside && <p className="text-micro uppercase text-haze">{aside}</p>}
+    <section className={cn(CARD, "p-5 sm:p-6", className)}>
+      <header className="flex items-baseline justify-between gap-4 border-b border-cocoa/10 pb-4">
+        <h2 className="text-micro uppercase text-mauve">{label}</h2>
+        {aside && <p className="text-micro uppercase text-mauve">{aside}</p>}
       </header>
       <div className="pt-5">{children}</div>
     </section>
   );
 }
+
+const Swatch = ({ color }: { color: string }) => <span aria-hidden className="size-2.5 shrink-0" style={pixels(color)} />;
 
 export default async function StatsPage() {
   const [markets, stats, daily] = await Promise.all([getMarkets(), getStats(), getDailyVolume(14)]);
@@ -58,7 +62,9 @@ export default async function StatsPage() {
   const traders = markets.reduce((s, m) => s + m.traders, 0);
 
   const totalOpen = Math.max(1, openCount);
-  const byCategory = CATEGORIES.map((c) => ({ id: c, count: stats.byCategory[c] ?? 0 })).filter((c) => c.count > 0);
+  const byCategory = CATEGORIES.map((c) => ({ id: c, count: stats.byCategory[c] ?? 0 }))
+    .filter((c) => c.count > 0)
+    .sort((x, y) => y.count - x.count);
 
   // Daily traded notional over the last 14 UTC days, from the volumeDays buckets kept by the indexer.
   const days = daily.map((d) => ({ t: d.day, v: d.volume }));
@@ -67,10 +73,10 @@ export default async function StatsPage() {
   const outcomes = (["yes", "no", "invalid"] as const).map((o) => ({ id: o, count: settled.filter((m) => m.outcome === o).length }));
 
   const tiles = [
-    { label: "Open markets", value: int.format(openCount) },
-    { label: "Settled", value: int.format(settled.length) },
-    { label: "Max leverage", value: "5x", tone: "text-acc" },
-    { label: "Avg volume per market", value: formatUsdCompact(volume / Math.max(1, markets.length)) },
+    { label: "Open markets", value: int.format(openCount), note: "Trading now, across eight categories" },
+    { label: "Settled", value: int.format(settled.length), note: "Resolved by feeds or the council" },
+    { label: "Max leverage", value: "5x", note: "Caps shrink as a market nears close" },
+    { label: "Avg volume", value: formatUsdCompact(volume / Math.max(1, markets.length)), note: "Traded notional per market" },
   ];
 
   return (
@@ -82,46 +88,49 @@ export default async function StatsPage() {
 
       <div className="mt-10 grid gap-3 lg:grid-cols-2">
         <Card label="Volume traded" aside="Since launch">
-          <p className="num text-[clamp(2.25rem,6vw,3.75rem)] leading-none text-petal-hot">{usd.format(volume)}</p>
-          <p className="mt-3 text-sm text-muted">
-            <span className="num text-fg">{int.format(traders)}</span> traders across <span className="num text-fg">{markets.length}</span> markets
+          <p className="num text-[clamp(2.25rem,6vw,3.75rem)] leading-none">{usd.format(volume)}</p>
+          <p className="mt-3 text-sm text-mauve">
+            <span className="num text-cocoa">{int.format(traders)}</span> traders across <span className="num text-cocoa">{markets.length}</span> markets
           </p>
         </Card>
         <Card label="Liquidity in open markets" aside="pm-AMM pools">
           <p className="num text-[clamp(2.25rem,6vw,3.75rem)] leading-none">{usd.format(liquidity)}</p>
-          <p className="mt-3 text-sm text-muted">
-            <span className="num text-fg">{openCount}</span> open markets, funded by the House
+          <p className="mt-3 text-sm text-mauve">
+            <span className="num text-cocoa">{openCount}</span> open markets, funded by the House
           </p>
         </Card>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tiles.map((s) => (
-          <div key={s.label} className="rounded-xl bg-cocoa p-5 text-fg">
-            <p className="text-sm text-muted">{s.label}</p>
-            <p className={cn("num mt-2 text-2xl sm:text-3xl", s.tone)}>{s.value}</p>
+      <dl className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map((t) => (
+          <div key={t.label}>
+            <dt className="sr-only">{t.label}</dt>
+            <dd className="h-full">
+              <StatTile {...t} />
+            </dd>
           </div>
         ))}
-      </div>
+      </dl>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1.4fr_1fr]">
         <Card label="Open markets by category" aside={`${openCount} total`}>
-          {byCategory.length === 0 && <NoMarkets className="py-6" />}
-          <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-xs" role="img" aria-label="Share of open markets by category">
-            {byCategory.map((c) => (
-              <div key={c.id} className={CATEGORY_COLOR[c.id]} style={{ width: `${(c.count / totalOpen) * 100}%` }} />
-            ))}
-          </div>
-          <ul className="mt-5 grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
-            {byCategory.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 text-sm">
-                <span aria-hidden className={cn("size-2.5 shrink-0 rounded-[2px]", CATEGORY_COLOR[c.id])} />
-                <span className="flex-1 text-fg/90">{CATEGORY_META[c.id].label}</span>
-                <span className="num text-muted">{Math.round((c.count / totalOpen) * 100)}%</span>
-                <span className="num w-6 text-right">{c.count}</span>
-              </li>
-            ))}
-          </ul>
+          {byCategory.length === 0 ? (
+            <NoMarkets className="py-6" />
+          ) : (
+            <ul>
+              {byCategory.map((c, i) => (
+                <li key={c.id} className={cn("grid grid-cols-[1fr_3rem_2rem] items-center gap-x-4 py-2.5 sm:grid-cols-[8rem_1fr_3rem_2rem]", i > 0 && "border-t border-cocoa/10")}>
+                  <span className="flex items-center gap-2.5 text-sm">
+                    <Swatch color={CATEGORY_COLOR[c.id]} />
+                    {CATEGORY_META[c.id].label}
+                  </span>
+                  <PixelBar value={c.count / totalOpen} color={CATEGORY_COLOR[c.id]} label={`${CATEGORY_META[c.id].label} share`} className="mt-0 max-sm:hidden" />
+                  <span className="num text-right text-sm text-mauve">{Math.round((c.count / totalOpen) * 100)}%</span>
+                  <span className="num text-right text-sm">{c.count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         <Card label="Settled by outcome" aside={`${settled.length} settled`}>
@@ -129,19 +138,20 @@ export default async function StatsPage() {
             {outcomes.map((o) => (
               <li key={o.id}>
                 <div className="flex items-baseline justify-between text-sm">
-                  <span className={OUTCOME_META[o.id].text}>{OUTCOME_META[o.id].label}</span>
-                  <span className="num">{o.count}</span>
+                  <span className="flex items-center gap-2.5 font-semibold">
+                    <Swatch color={OUTCOME_META[o.id].color} />
+                    {OUTCOME_META[o.id].label}
+                  </span>
+                  <span className="num">
+                    {o.count}
+                    <span className="ml-2 text-mauve">{settled.length ? Math.round((o.count / settled.length) * 100) : 0}%</span>
+                  </span>
                 </div>
-                <div className="mt-2 h-2 rounded-xs bg-panel-deep">
-                  <div
-                    className={cn("h-full rounded-xs", OUTCOME_META[o.id].color)}
-                    style={{ width: `${settled.length ? (o.count / settled.length) * 100 : 0}%` }}
-                  />
-                </div>
+                <PixelBar value={settled.length ? o.count / settled.length : 0} color={OUTCOME_META[o.id].color} label={`${OUTCOME_META[o.id].label} share`} />
               </li>
             ))}
           </ul>
-          <p className="mt-5 text-xs leading-relaxed text-haze">INVALID pays YES at the final mark and NO at one minus the mark.</p>
+          <p className="mt-5 text-xs leading-relaxed text-mauve">INVALID pays YES at the final mark and NO at one minus the mark.</p>
         </Card>
       </div>
 
@@ -149,18 +159,19 @@ export default async function StatsPage() {
         <div className="flex h-48 items-end gap-1 sm:gap-2" role="img" aria-label="Daily traded volume over the last 14 days">
           {days.map((d, i) => (
             <div key={d.t} className="flex h-full min-w-0 flex-1 flex-col justify-end">
-              <span className="num mb-1 hidden text-center text-[10px] text-muted md:block">{formatUsdCompact(d.v)}</span>
+              <span className="num mb-1 hidden text-center text-[10px] text-mauve md:block">{formatUsdCompact(d.v)}</span>
               <div
-                className={cn("w-full rounded-t-xs", i === days.length - 1 ? "bg-acc" : "bg-petal-hot/70")}
-                style={{ height: `${Math.max(2, (d.v / maxDay) * 100)}%` }}
+                className="w-full"
+                style={{ ...pixels(i === days.length - 1 ? "rgb(var(--petal-hot))" : "rgb(var(--cocoa))"), height: `${Math.max(2, (d.v / maxDay) * 100)}%` }}
               />
             </div>
           ))}
         </div>
-        <div className="mt-2 flex gap-1 sm:gap-2">
+        <div className="mt-2 flex gap-1 border-t border-cocoa/10 pt-2 sm:gap-2">
           {days.map((d, i) => (
-            <span key={d.t} className={cn("min-w-0 flex-1 truncate text-center text-[10px] text-haze", i % 3 !== 1 && "max-sm:invisible")}>
-              {dayFmt.format(new Date(d.t * 1000))}
+            <span key={d.t} className={cn("min-w-0 flex-1 truncate text-center text-[10px] text-mauve", i % 3 !== 1 && "max-sm:invisible")}>
+              <span className="max-sm:hidden">{dayFmt.format(new Date(d.t * 1000))}</span>
+              <span className="sm:hidden">{new Date(d.t * 1000).getUTCDate()}</span>
             </span>
           ))}
         </div>

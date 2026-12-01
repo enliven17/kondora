@@ -1,7 +1,7 @@
-import type { CSSProperties, ReactNode } from "react";
 import type { Metadata } from "next";
 
 import { ButtonLink } from "@/components/ui/button";
+import { CARD, Field, PixelBar, StatTile } from "@/components/ui/data-card";
 import { unixNow } from "@/lib/clock";
 import { type AgentsBoard, getAgents } from "@/lib/data";
 import { formatTimeAgo } from "@/lib/format";
@@ -50,45 +50,6 @@ const shortKey = (k: string) => `${k.slice(0, 4)}...${k.slice(-4)}`;
 function ago(unix: number, now: number) {
   const t = formatTimeAgo(unix, now);
   return t === "now" ? "just now" : `${t} ago`;
-}
-
-/** Light card used by every data block on this page. */
-const CARD = "rounded-[10px] border border-cocoa/10 bg-white/70 text-cocoa";
-
-/** Square pixel fill drawn with CSS masks: 3px cells, 1px gaps. */
-const pixels = (color: string): CSSProperties => ({
-  backgroundImage: `repeating-linear-gradient(90deg, ${color} 0 3px, transparent 3px 4px)`,
-  WebkitMaskImage: "repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 4px)",
-  maskImage: "repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 4px)",
-});
-
-function PixelBar({ value, color = "rgb(var(--cocoa))", label }: { value: number; color?: string; label: string }) {
-  const share = Math.max(0, Math.min(1, value));
-  return (
-    <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} className="mt-2 h-[10px] bg-cocoa/[0.07]">
-      <div className="h-full" style={{ ...pixels(color), width: `${share > 0 ? Math.max(2, share * 100) : 0}%` }} />
-    </div>
-  );
-}
-
-/** Small label over a value, the way every data card reads. */
-function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <dt className="text-micro uppercase text-mauve">{label}</dt>
-      <dd className="mt-1">{children}</dd>
-    </div>
-  );
-}
-
-function StatTile({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div className={cn(CARD, "h-full p-5")}>
-      <p className="text-micro uppercase text-mauve">{label}</p>
-      <p className="num mt-3 text-[clamp(1.9rem,4vw,2.6rem)] leading-none">{value}</p>
-      <p className="mt-3 text-xs text-mauve">{note}</p>
-    </div>
-  );
 }
 
 function AgentCard({ a, stat, now }: { a: (typeof PROTOCOL)[number]; stat: ProtocolStat | undefined; now: number }) {
