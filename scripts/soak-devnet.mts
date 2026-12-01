@@ -5,7 +5,7 @@
 // claims on resolved markets, and probes the program must refuse.
 // Writes .soak/events.jsonl and .soak/summary.json; sessions persist in .soak/sessions.json.
 
-import { Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction, VersionedTransaction } from "@solana/web3.js";
+import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, VersionedTransaction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, createTransferCheckedInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -166,6 +166,13 @@ async function accounts() {
   return out;
 }
 
+/** getMultipleAccounts takes at most 100 keys per call. */
+async function many(keys: PublicKey[]) {
+  const out: Awaited<ReturnType<typeof conn.getMultipleAccountsInfo>> = [];
+  for (let i = 0; i < keys.length; i += 100) out.push(...(await conn.getMultipleAccountsInfo(keys.slice(i, i + 100))));
+  return out;
+}
+
 const TARGET = 2.5;
 
 /**
@@ -173,7 +180,7 @@ const TARGET = 2.5;
  * surplus, the surplus goes to wallets with nothing, enrol() deposits it again.
  */
 async function spreadFunds() {
-  const atasOf = async () => (await conn.getMultipleAccountsInfo(wallets.map((k) => getAssociatedTokenAddressSync(DEVNET_USDC, k.publicKey)))).map((a) => (a ? Number(a.data.readBigUInt64LE(64)) / 1e6 : 0));
+  const atasOf = async () => (await many(wallets.map((k) => getAssociatedTokenAddressSync(DEVNET_USDC, k.publicKey)))).map((a) => (a ? Number(a.data.readBigUInt64LE(64)) / 1e6 : 0));
   const acc = await accounts();
   let usdc = await atasOf();
   const needy = wallets.filter((_, i) => usdc[i] < 0.5 && acc[i].balance < 0.3);
@@ -181,7 +188,7 @@ async function spreadFunds() {
   let free = wallets.reduce((a, _, i) => a + Math.max(0, usdc[i] - (acc[i].balance < 0.3 ? TARGET : 0.2)), 0);
 
   // SOL first: withdrawing and delegating again pay rent and fees from the wallet.
-  const sols = await conn.getMultipleAccountsInfo(wallets.map((k) => k.publicKey));
+  const sols = await many(wallets.map((k) => k.publicKey));
   const lowSol = wallets.filter((_, i) => (sols[i]?.lamports ?? 0) < 0.015 * LAMPORTS_PER_SOL && (usdc[i] >= 0.5 || acc[i].balance >= 0.3 || needy.includes(wallets[i])));
   for (let i = 0; i < lowSol.length; i += 10) {
     await baseSend([], lowSol.slice(i, i + 10).map((k) => SystemProgram.transfer({ fromPubkey: admin.publicKey, toPubkey: k.publicKey, lamports: 0.025 * LAMPORTS_PER_SOL })));
