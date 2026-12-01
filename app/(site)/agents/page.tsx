@@ -52,6 +52,9 @@ function ago(unix: number, now: number) {
   return t === "now" ? "just now" : `${t} ago`;
 }
 
+/** Light card used by every data block on this page. */
+const CARD = "rounded-[10px] border border-cocoa/10 bg-white/70 text-cocoa";
+
 /** Square pixel fill drawn with CSS masks: 3px cells, 1px gaps. */
 const pixels = (color: string): CSSProperties => ({
   backgroundImage: `repeating-linear-gradient(90deg, ${color} 0 3px, transparent 3px 4px)`,
@@ -59,10 +62,10 @@ const pixels = (color: string): CSSProperties => ({
   maskImage: "repeating-linear-gradient(0deg, #000 0 3px, transparent 3px 4px)",
 });
 
-function PixelBar({ value, color = "rgb(var(--acc))", label }: { value: number; color?: string; label: string }) {
+function PixelBar({ value, color = "rgb(var(--cocoa))", label }: { value: number; color?: string; label: string }) {
   const share = Math.max(0, Math.min(1, value));
   return (
-    <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} className="mt-2 h-[10px] bg-fg/[0.06]">
+    <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} className="mt-2 h-[10px] bg-cocoa/[0.07]">
       <div className="h-full" style={{ ...pixels(color), width: `${share > 0 ? Math.max(2, share * 100) : 0}%` }} />
     </div>
   );
@@ -72,7 +75,7 @@ function PixelBar({ value, color = "rgb(var(--acc))", label }: { value: number; 
 function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <dt className="text-micro uppercase text-haze">{label}</dt>
+      <dt className="text-micro uppercase text-mauve">{label}</dt>
       <dd className="mt-1">{children}</dd>
     </div>
   );
@@ -80,10 +83,10 @@ function Field({ label, children, className }: { label: string; children: ReactN
 
 function StatTile({ label, value, note }: { label: string; value: string; note: string }) {
   return (
-    <div className="rounded-[10px] border border-line/10 bg-cocoa p-5 text-fg">
-      <p className="text-micro uppercase text-haze">{label}</p>
+    <div className={cn(CARD, "h-full p-5")}>
+      <p className="text-micro uppercase text-mauve">{label}</p>
       <p className="num mt-3 text-[clamp(1.9rem,4vw,2.6rem)] leading-none">{value}</p>
-      <p className="mt-3 text-xs text-muted">{note}</p>
+      <p className="mt-3 text-xs text-mauve">{note}</p>
     </div>
   );
 }
@@ -91,13 +94,11 @@ function StatTile({ label, value, note }: { label: string; value: string; note: 
 function AgentCard({ a, stat, now }: { a: (typeof PROTOCOL)[number]; stat: ProtocolStat | undefined; now: number }) {
   const ran = !!stat && stat.runs > 0;
   return (
-    <article className="flex flex-col rounded-[10px] border border-line/10 bg-cocoa p-5 text-fg">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-xl font-bold tracking-[-0.02em]">{a.name}</h3>
-        <p className="text-micro uppercase text-acc">{a.role}</p>
-      </div>
-      <p className="mt-3 flex-1 text-sm leading-relaxed text-muted">{a.body}</p>
-      <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-line/10 pt-4 text-sm">
+    <article className={cn(CARD, "flex flex-col p-5")}>
+      <h3 className="text-xl font-bold tracking-[-0.02em]">{a.name}</h3>
+      <p className="mt-1 text-micro uppercase text-mauve">{a.role}</p>
+      <p className="mt-3 flex-1 text-sm leading-relaxed text-mauve">{a.body}</p>
+      <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-cocoa/10 pt-4 text-sm">
         <Field label="Runs">
           <span className="num text-lg">{ran ? int.format(stat.runs) : "0"}</span>
         </Field>
@@ -108,13 +109,12 @@ function AgentCard({ a, stat, now }: { a: (typeof PROTOCOL)[number]; stat: Proto
           <span className="num">{ran ? pct.format(stat.successRate) : "n/a"}</span>
           <PixelBar value={ran ? stat.successRate : 0} label={`${a.name} success rate`} color={ran && stat.successRate < 0.8 ? "rgb(var(--petal-hot))" : undefined} />
         </Field>
-        {ran && stat.lastNote && (
-          <Field label="Last note" className="col-span-2">
-            <span className="line-clamp-2 break-words font-mono text-[11px] text-haze" title={stat.lastNote}>
-              {stat.lastNote.slice(0, 160)}
-            </span>
-          </Field>
-        )}
+        {/* Always two lines tall, so the stats line up across cards. */}
+        <Field label="Last note" className="col-span-2">
+          <span className="line-clamp-2 min-h-[2lh] break-words font-mono text-[11px] text-mauve" title={stat?.lastNote}>
+            {(ran && stat.lastNote?.slice(0, 160)) || "none"}
+          </span>
+        </Field>
       </dl>
     </article>
   );
@@ -154,7 +154,7 @@ export default async function AgentsPage() {
         ].map((s) => (
           <div key={s.label}>
             <dt className="sr-only">{s.label}</dt>
-            <dd>
+            <dd className="h-full">
               <StatTile {...s} />
             </dd>
           </div>
@@ -166,12 +166,12 @@ export default async function AgentsPage() {
         <p className="mt-2 max-w-2xl text-sm text-mauve">
           Every resolution leaves a Proof of Reasoning: anyone can rebuild its Merkle root from the stored spec, evidence and reports and compare it with the hash on-chain.
         </p>
-        <ol className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className={cn(CARD, "mt-6 px-5")}>
           {PIPELINE.map((p, i) => (
-            <li key={p.step} className="rounded-[10px] border border-line/10 bg-cocoa p-5 text-fg">
-              <p className="num text-micro text-acc">STEP {String(i + 1).padStart(2, "0")}</p>
-              <h3 className="mt-2 text-lg font-bold tracking-[-0.02em]">{p.step}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{p.body}</p>
+            <li key={p.step} className={cn("grid gap-1 py-4 sm:grid-cols-[3.5rem_11rem_1fr] sm:items-baseline sm:gap-4", i > 0 && "border-t border-cocoa/10")}>
+              <span className="num text-micro text-mauve">{String(i + 1).padStart(2, "0")}</span>
+              <h3 className="font-bold tracking-[-0.01em]">{p.step}</h3>
+              <p className="text-sm leading-relaxed text-mauve">{p.body}</p>
             </li>
           ))}
         </ol>
@@ -189,31 +189,40 @@ export default async function AgentsPage() {
       <section aria-labelledby="council-title" className="mt-16">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
           <h2 id="council-title" className="text-2xl font-medium tracking-[-0.03em] text-cocoa">The council</h2>
-          <p className="text-sm text-mauve">Seven panelists across providers. Lower loss means closer to the reference report.</p>
+          <p className="text-sm text-mauve">Seven panelists across model families. Lower loss means closer to the reference report.</p>
         </div>
-        <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {council.map(({ name, lens, stat }) => {
-            const scored = !!stat && stat.reports > 0 && stat.avgLoss !== null;
-            const loss = scored ? stat.avgLoss! : null;
-            return (
-              <li key={name} className="rounded-[10px] border border-line/10 bg-cocoa p-5 text-fg">
-                <h3 className="text-lg font-bold">{name}</h3>
-                <p className="mt-1 text-sm text-muted">{lens}</p>
-                <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line/10 pt-4">
-                  <Field label="Reports">
-                    <span className="num text-lg">{scored ? int.format(stat.reports) : "0"}</span>
-                  </Field>
-                  <Field label="Avg loss">
-                    <span className="num text-lg">{loss !== null ? loss.toFixed(3) : "n/a"}</span>
-                  </Field>
-                  <Field label="Calibration" className="col-span-2">
-                    <PixelBar value={loss !== null ? 1 - loss / LN2 : 0} label={`${name} calibration`} color="rgb(var(--petal))" />
-                  </Field>
-                </dl>
-              </li>
-            );
-          })}
-        </ul>
+        <div className={cn(CARD, "mt-6 px-5")}>
+          <div aria-hidden className="hidden grid-cols-[7rem_1fr_5rem_5rem_9rem] gap-4 border-b border-cocoa/10 py-3 text-micro uppercase text-mauve md:grid">
+            <span>Panelist</span>
+            <span>Lens</span>
+            <span className="text-right">Reports</span>
+            <span className="text-right">Avg loss</span>
+            <span>Calibration</span>
+          </div>
+          <ul>
+            {council.map(({ name, lens, stat }, i) => {
+              const scored = !!stat && stat.reports > 0 && stat.avgLoss !== null;
+              const loss = scored ? stat.avgLoss! : null;
+              return (
+                <li key={name} className={cn("grid grid-cols-2 gap-x-4 gap-y-1 py-4 md:grid-cols-[7rem_1fr_5rem_5rem_9rem] md:items-center", i > 0 && "border-t border-cocoa/10")}>
+                  <h3 className="font-bold">{name}</h3>
+                  <p className="text-sm text-mauve max-md:text-right">{lens}</p>
+                  <p className="num text-sm md:text-right">
+                    <span className="text-mauve md:hidden">Reports </span>
+                    {scored ? int.format(stat.reports) : "0"}
+                  </p>
+                  <p className="num text-sm max-md:text-right md:text-right">
+                    <span className="text-mauve md:hidden">Avg loss </span>
+                    {loss !== null ? loss.toFixed(3) : "n/a"}
+                  </p>
+                  <div className="col-span-2 md:col-span-1 [&>div]:mt-0">
+                    <PixelBar value={loss !== null ? 1 - loss / LN2 : 0} label={`${name} calibration`} color="rgb(var(--petal-hot))" />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </section>
 
       <section aria-labelledby="external-title" className="mt-16">
@@ -224,22 +233,22 @@ export default async function AgentsPage() {
             <p className="mt-1 text-sm text-mauve">Register yours with the CLI below and it shows up here.</p>
           </div>
         ) : (
-          <ol className="mt-6 rounded-[10px] border border-line/10 bg-cocoa p-5 text-fg">
+          <ol className={cn(CARD, "mt-6 px-5 py-2")}>
             {external.map((a, i) => (
-              <li key={a.pubkey} className={cn("py-3", i > 0 && "border-t border-line/10")}>
+              <li key={a.pubkey} className={cn("py-3", i > 0 && "border-t border-cocoa/10")}>
                 <div className="flex items-baseline justify-between gap-4 text-sm">
                   <span className="flex min-w-0 items-baseline gap-3">
-                    <span className="num text-xs text-haze">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="num text-xs text-mauve">{String(i + 1).padStart(2, "0")}</span>
                     {a.url ? (
-                      <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="truncate font-medium underline decoration-fg/20 underline-offset-4 hover:decoration-fg">
+                      <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="truncate font-medium underline decoration-cocoa/20 underline-offset-4 hover:decoration-cocoa">
                         {a.name}
                       </a>
                     ) : (
                       <span className="truncate font-medium">{a.name}</span>
                     )}
-                    <span className="hidden font-mono text-[11px] text-haze sm:inline">{shortKey(a.pubkey)}</span>
+                    <span className="hidden font-mono text-[11px] text-mauve sm:inline">{shortKey(a.pubkey)}</span>
                   </span>
-                  <span className="num shrink-0 text-xs text-muted">
+                  <span className="num shrink-0 text-xs text-mauve">
                     {int.format(a.requests)} req, {ago(a.lastSeenAt / 1000, now)}
                   </span>
                 </div>
