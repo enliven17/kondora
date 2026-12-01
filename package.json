@@ -10,7 +10,7 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
-    "test:security": "tsx --test scripts/security.test.mjs"
+    "test:security": "tsx --test scripts/security.test.mjs scripts/por.test.mts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

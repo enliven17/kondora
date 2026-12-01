@@ -74,11 +74,18 @@ export function validateTransaction(built, request, owner) {
       if (request.action === "open") {
         const margin = integer(Math.round(Number(request.margin) * 1e6));
         const leverage = integer(Math.round(Number(request.leverage ?? 1) * 10_000));
-        if (margin === 0n || leverage < 10_000n || leverage > 100_000n || ix.data.length !== 33 || ix.data.readBigUInt64LE(25) === 0n) fail();
+        if (margin === 0n || leverage < 10_000n || leverage > 100_000n || ix.data.length !== 33) fail();
+        const minShares = ix.data.readBigUInt64LE(25);
+        // Binary shares never cost more than $1 each; reject API-substituted dust bounds.
+        const floor = request.expectedMinShares !== undefined ? integer(Math.floor(Number(request.expectedMinShares))) : margin;
+        if (minShares === 0n || minShares < margin || minShares < floor) fail();
         args = Buffer.concat([side, u64(margin), u64(leverage), ix.data.subarray(25, 33)]);
       } else {
         const fraction = Number(request.fraction ?? 1);
-        if (!Number.isFinite(fraction) || fraction <= 0 || fraction > 1 || ix.data.length !== 25 || ix.data.readBigUInt64LE(17) === 0n) fail();
+        if (!Number.isFinite(fraction) || fraction <= 0 || fraction > 1 || ix.data.length !== 25) fail();
+        const minOut = ix.data.readBigUInt64LE(17);
+        const floor = request.expectedMinOut !== undefined ? integer(Math.floor(Number(request.expectedMinOut))) : 1n;
+        if (minOut === 0n || minOut < floor) fail();
         args = Buffer.concat([side, u64(integer(Math.round(fraction * 10_000))), ix.data.subarray(17, 25)]);
       }
       break;
