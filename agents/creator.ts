@@ -61,7 +61,7 @@ score: 0 to 100 for how interesting and clear the market is.
 fairYes: your best estimate of the YES probability (0.05 to 0.95), or null if you have no informed view.
 ${INJECTION_RULE}
 JSON: {"items":[{"i":number,"keep":boolean,"category":string,"summary":string,"score":number}]}`,
-        user: batch.map((c, i) => `${i}. ${c.question} | source: ${c.sourceName} | ${fence("desc", c.summary, 300)}`).join("\n"),
+        user: batch.map((c, i) => `${i}. ${fence(c.sourceName, `${c.question} | ${c.summary}`, 450)}`).join("\n"),
       });
       for (const it of r.data.items ?? []) {
         const c = batch[it.i];
@@ -163,13 +163,12 @@ export async function planMarkets({ existingKeys, openByCategory, maxNew }: Plan
   const fresh = (c: Candidate) => !existingKeys.has(c.dedupeKey) && acceptable(c, now);
   const sportsPool = deterministic.filter((c) => c.resolution.kind === "espn" && fresh(c));
   const reviewed = await review([...mirrored.filter(fresh).slice(0, 120), ...sportsPool.slice(0, 60)]);
-  const reviewedKeys = new Set(reviewed.map((c) => c.dedupeKey));
   const newsNeed = need("politics") + need("world") + need("tech") + need("culture") + need("macro");
   const generated = (await newsQuestions(Math.min(12, Math.ceil(newsNeed / 2))).catch(() => [])).filter(fresh);
 
   // Sports that the reviewer rejected stay out; if the reviewer is offline every sports candidate came back.
   const nonSports = deterministic.filter((c) => c.resolution.kind !== "espn" && fresh(c));
-  const pool = [...nonSports, ...reviewed.filter((c) => reviewedKeys.has(c.dedupeKey)), ...generated];
+  const pool = [...nonSports, ...reviewed, ...generated];
   // Round-robin across categories, most-needed first, so no category floods.
   const byCat = new Map<Category, Candidate[]>();
   for (const c of pool) byCat.set(c.category, [...(byCat.get(c.category) ?? []), c]);

@@ -108,7 +108,8 @@ async function binanceAt(symbol: string, at: number): Promise<number | null> {
     const k = await getJson<[number, string, string, string, string][]>(
       `https://data-api.binance.vision/api/v3/klines?symbol=${symbol}USDT&interval=1m&startTime=${at * 1000}&limit=1`,
     );
-    return k.length ? Number(k[0][1]) : null;
+    if (!k.length || Math.abs(k[0][0] / 1000 - at) > 120) return null;
+    return Number(k[0][1]);
   } catch {
     return null;
   }

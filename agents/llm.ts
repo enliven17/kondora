@@ -144,7 +144,8 @@ export const hasAnyLlm = (role: Role) => (["gemini", "groq", "harbor"] as Provid
 
 /** Untrusted text from the web goes inside this fence; prompts say to ignore instructions in it. */
 export function fence(label: string, text: string, max = 6000): string {
-  const clean = text.replace(/<\/?untrusted[^>]*>/gi, "").slice(0, max);
+  // Strip angle brackets so nested tags like `</untr</untrusted>usted>` cannot break out of the fence.
+  const clean = text.replace(/[<>]/g, "").slice(0, max);
   const source = label.replace(/[&<>"']/g, "_").slice(0, 300);
   return `<untrusted source="${source}">\n${clean}\n</untrusted>`;
 }

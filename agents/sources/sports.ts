@@ -128,8 +128,8 @@ export async function resolveEspn(spec: Extract<ResolutionSpec, { kind: "espn" }
   const comp = s.header?.competitions?.[0];
   const status = comp?.status?.type;
   const ev = [{ source: "ESPN", url, fetchedAt: now, excerpt: JSON.stringify({ status, competitors: comp?.competitors?.map((c) => ({ team: c.team.displayName, score: c.score, winner: c.winner })) }) }];
-  if (!status || !status.completed) {
-    const cancelled = /CANCELED|POSTPONED|ABANDONED/i.test(status?.name ?? "");
+  const cancelled = /CANCELED|POSTPONED|ABANDONED/i.test(status?.name ?? "");
+  if (!status || !status.completed || cancelled) {
     if ((cancelled && now > closeTime + 3 * DAY) || now > closeTime + 5 * DAY) {
       return { verdict: "invalid", confidence: 0.95, method: "espn", reasoning: `Match not completed: ${status?.name ?? "unknown"}`, evidence: ev };
     }

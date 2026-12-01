@@ -52,7 +52,7 @@ export async function auditProposal(m: OracleInput, proposed: Exclude<Verdict, "
   let reasoning: string;
   let method: string;
 
-  if (m.resolution.kind === "council") {
+  if (m.resolution.kind === "council" && !m.resolution.criteria.startsWith("pandascore:")) {
     // Two blind jurors on different models, over their own fresh evidence
     // collection. A verdict stands only when both agree; otherwise the audit is inconclusive.
     const spec = m.resolution;
@@ -64,7 +64,7 @@ export async function auditProposal(m: OracleInput, proposed: Exclude<Verdict, "
       const j = await blindJuror(m, spec.criteria, evidence, p).catch(() => null);
       if (j) jurors.push(j);
     }
-    if (!jurors.length) throw new Error("no audit juror answered");
+    if (jurors.length < 2) throw new Error("fewer than two audit jurors answered");
     // One juror alone never decides: a single model must not be able to dispute a market.
     const agreed = jurors.length === 2 && jurors[0].verdict === jurors[1].verdict;
     verdict = agreed ? jurors[0].verdict : "pending";
