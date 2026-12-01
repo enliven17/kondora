@@ -24,7 +24,8 @@ export interface ReasoningStep {
 }
 
 export interface ProofOfReasoning {
-  version: 1;
+  /** 2: domain-separated leaves and promoted odd nodes. v1 proofs are not re-verified. */
+  version: 2;
   specHash: string;
   evidenceRoot: string;
   reasoningRoot: string;
@@ -39,20 +40,22 @@ export function promptSpec(m: { marketKey: string; question: string; rules: stri
   return { version: 1, market: m.marketKey, question: m.question, rules: m.rules, closeTime: m.closeTime, resolution: m.resolution, verdicts: ["yes", "no", "invalid"] };
 }
 
-/** Binary sha256 Merkle root over hex leaves; an odd node is paired with itself. */
+/** Binary sha256 Merkle root with domain separation; unpaired odd nodes are promoted, never duplicated. */
 export async function merkleRoot(leaves: string[]): Promise<string> {
-  if (!leaves.length) return sha256Hex("");
+  if (!leaves.length) return sha256Hex("00:");
   let level = leaves;
   while (level.length > 1) {
     const next: string[] = [];
-    for (let i = 0; i < level.length; i += 2) next.push(await sha256Hex(level[i] + (level[i + 1] ?? level[i])));
+    for (let i = 0; i < level.length; i += 2) {
+      next.push(level[i + 1] !== undefined ? await sha256Hex("01:" + level[i] + level[i + 1]) : level[i]);
+    }
     level = next;
   }
   return level[0];
 }
 
 // Storage drops undefined fields, so hash the JSON form a verifier will read back.
-const leaf = (v: unknown) => sha256Hex(canonical(JSON.parse(JSON.stringify(v))));
+const leaf = (v: unknown) => sha256Hex("00:" + canonical(JSON.parse(JSON.stringify(v))));
 
 export async function buildPor(spec: PromptSpec, evidence: Evidence[], steps: ReasoningStep[]): Promise<ProofOfReasoning> {
   const specHash = await leaf(spec);
@@ -61,7 +64,7 @@ export async function buildPor(spec: PromptSpec, evidence: Evidence[], steps: Re
   const evidenceRoot = await merkleRoot(evidenceLeaves);
   const reasoningRoot = await merkleRoot(stepHashes.map((s) => s.hash));
   const root = await merkleRoot([specHash, evidenceRoot, reasoningRoot]);
-  return { version: 1, specHash, evidenceRoot, reasoningRoot, root, evidenceLeaves, steps: stepHashes };
+  return { version: 2, specHash, evidenceRoot, reasoningRoot, root, evidenceLeaves, steps: stepHashes };
 }
 
 /** The reasoning trace every resolution commits: collection, each council report, then the judge's verdict. */

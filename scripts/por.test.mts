@@ -12,6 +12,7 @@ const r = {
 test("merkle root is order-sensitive and handles odd leaves", async () => {
   assert.notEqual(await merkleRoot(["a", "b"]), await merkleRoot(["b", "a"]));
   assert.equal((await merkleRoot(["a", "b", "c"])).length, 64);
+  assert.notEqual(await merkleRoot(["a", "b", "c"]), await merkleRoot(["a", "b", "c", "c"]));
 });
 
 test("proof verifies after a storage round-trip and breaks on tampering", async () => {

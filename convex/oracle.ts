@@ -23,7 +23,8 @@ export const run = internalAction({
   args: {},
   handler: async (ctx) => {
     if (off() || !process.env.ORACLE_SECRET) return "off";
-    if (!(await ctx.runMutation(internal.markets.acquireLock, { name: "oracle", ttlMs: 8 * 60_000 }))) return "locked";
+    const lockToken = await ctx.runMutation(internal.markets.acquireLock, { name: "oracle", ttlMs: 8 * 60_000 });
+    if (!lockToken) return "locked";
     const log: string[] = [];
     try {
       const base = baseConnection();
@@ -103,6 +104,9 @@ export const run = internalAction({
             log.push(`#${m.chainId} finalized`);
           } else if (a.state === STATE.DISPUTED) {
             await ctx.runMutation(internal.markets.patch, { id: m._id, fields: { status: "disputed" } });
+          } else if (a.state === STATE.RESOLVED) {
+            await markResolved(ctx, m, OUT_NAME[a.outcome], "finalized", "Oracle", "Finalized on-chain");
+            log.push(`#${m.chainId} synced resolved`);
           }
         } catch (e) {
           log.push(`finalize #${m.chainId}: ${String(e).slice(0, 120)}`);
@@ -111,7 +115,7 @@ export const run = internalAction({
 
       // 4. Arbiter: rule on disputes using a second independent pass.
       for (const m of await ctx.runQuery(internal.markets.byStatus, { status: "disputed" })) {
-        if (m.chainId === undefined) continue;
+        if (m.chainId === undefined || (m.oracleNextAt ?? 0) > nowSec()) continue;
         try {
           await arbitrate(ctx, m);
         } catch (e) {
@@ -126,7 +130,7 @@ export const run = internalAction({
       await ctx.runMutation(internal.markets.agentRun, { agent: "Oracle", role: "oracle", ok: false, note: String(e) });
       throw e;
     } finally {
-      await ctx.runMutation(internal.markets.releaseLock, { name: "oracle" });
+      await ctx.runMutation(internal.markets.releaseLock, { name: "oracle", token: lockToken });
     }
   },
 });
@@ -157,7 +161,14 @@ async function arbitrate(ctx: Ctx, m: Doc<"markets">) {
   let outcome: string | null = null;
   if (fresh.verdict !== "pending" && fresh.confidence >= 0.9 && audit && fresh.verdict === audit.verdict) outcome = fresh.verdict;
   else if (nowSec() > (m.proposedAt ?? m.closeTime) + 86_400) outcome = "invalid";
-  if (!outcome) return;
+  if (!outcome) {
+    const tries = (m.oracleTries ?? 0) + 1;
+    await ctx.runMutation(internal.markets.patch, {
+      id: m._id,
+      fields: { oracleTries: tries, oracleNextAt: nowSec() + Math.min(7200, 900 * 2 ** (tries - 1)) },
+    });
+    return;
+  }
   const sig = await sendIxs(base, admin, [
     ix.rule({ admin: admin.publicKey, marketId: BigInt(m.chainId!), outcome: OUT[outcome], evidenceHash: hexToBytes(evidenceHash) }),
   ]);
@@ -171,7 +182,8 @@ async function arbitrate(ctx: Ctx, m: Doc<"markets">) {
  */
 async function porTampered(ctx: Ctx, m: Doc<"markets">, onchainHex: string): Promise<string | null> {
   const v = await ctx.runQuery(internal.markets.lastVerdict, { marketId: m._id, role: "oracle" });
-  if (!v?.por) return null;
+  // v1 proofs used an older tree layout; only the current layout can be rebuilt here.
+  if (v?.por?.version !== 2) return null;
   if (v.evidenceHash !== onchainHex) return "Proof of Reasoning root does not match the on-chain evidence hash";
   const ok = await verifyPor(onchainHex, promptSpec(inputOf(m)), { method: v.method, verdict: v.verdict, confidence: v.confidence, reasoning: v.reasoning, evidence: v.evidence, panel: v.panel });
   return ok ? null : "Stored evidence or reasoning no longer rebuilds the committed Proof of Reasoning root";
@@ -187,7 +199,8 @@ async function runAudit(ctx: Ctx): Promise<string> {
         try {
           if (m.chainId === undefined || !m.outcome) continue;
           const previous = await ctx.runQuery(internal.markets.lastVerdict, { marketId: m._id, role: "audit" });
-          if (previous?.verdict === m.outcome && previous.confidence >= 0.9) continue;
+          const needsChallengeRetry = !!previous && previous.verdict !== "pending" && previous.verdict !== m.outcome && previous.confidence >= 0.9;
+          if (previous && !needsChallengeRetry) continue;
           const live = await fetchMarket(BigInt(m.chainId), base);
           if (!live || live.account.state !== STATE.PROPOSED) continue;
           const deadline = Number(live.account.proposed_at + live.account.params.dispute_secs);
