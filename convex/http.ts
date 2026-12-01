@@ -16,10 +16,20 @@ const cors = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...cors } });
-const fail = (e: unknown, status = 400) => json({ ok: false, error: String(e instanceof Error ? e.message : e).slice(0, 300) }, status);
+const redactUrls = (s: string) => s.replace(/https?:\/\/\S+/gi, "[redacted-url]");
+const fail = (e: unknown, status = 400) => json({ ok: false, error: redactUrls(String(e instanceof Error ? e.message : e)).slice(0, 300) }, status);
 
-/** Caller key for rate limiting: first hop of x-forwarded-for, else a shared bucket. */
-const callerOf = (req: Request) => (req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip") ?? "anon").split(",")[0].trim().slice(0, 64);
+/** Caller key for rate limiting: trusted edge IP or rightmost proxy hop, never the client-controlled leftmost x-forwarded-for. */
+const callerOf = (req: Request) => {
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim().slice(0, 64);
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) {
+    const hops = xff.split(",").map((s) => s.trim()).filter(Boolean);
+    if (hops.length) return hops[hops.length - 1].slice(0, 64);
+  }
+  return (req.headers.get("x-real-ip") ?? "anon").trim().slice(0, 64);
+};
 
 type MutCtx = { runMutation: (m: typeof internal.apiAgents.hit, a: { caller: string; perMinute: number; globalPerMinute: number }) => Promise<boolean> };
 /** Expensive routes (Node actions + RPC): 20 per minute per caller, 200 per minute overall. */
@@ -114,7 +124,9 @@ http.route({
     if (!owner || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner)) return fail("owner must be a base58 public key");
     if (!(await allowed(ctx, req))) return tooMany();
     try {
-      return json({ ok: true, account: await ctx.runAction(internal.agentApi.account, { owner }) });
+      const account = await ctx.runAction(internal.agentApi.account, { owner });
+      await ctx.runMutation(internal.apiAgents.touch, { pubkey: owner }).catch(() => {});
+      return json({ ok: true, account });
     } catch (e) {
       return fail(e);
     }
@@ -163,6 +175,7 @@ http.route({
         slippageBps: num("slippageBps"),
         amount: num("amount"),
       });
+      await ctx.runMutation(internal.apiAgents.touch, { pubkey: String(b.owner) }).catch(() => {});
       return json({ ok: true, ...tx });
     } catch (e) {
       return fail(e);
@@ -189,11 +202,20 @@ http.route({
       if (!/^[A-Za-z0-9]{8,64}$/.test(nonce)) throw new Error("nonce must be 8 to 64 alphanumerics");
       if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) throw new Error("ts must be within 5 minutes");
       if (/kondora|oracle|creator|auditor|admin|arbiter|council/i.test(name)) throw new Error("that name is reserved");
-      const message = `kondora:register:${name}:${ts}:${nonce}:${b.url ? String(b.url) : ""}`;
+      const url = b.url ? String(b.url).trim() : undefined;
+      if (url) {
+        if (url.length > 200) throw new Error("url must be at most 200 characters");
+        let parsed: URL;
+        try {
+          parsed = new URL(url);
+        } catch {
+          throw new Error("url must be a valid https URL");
+        }
+        if (parsed.protocol !== "https:") throw new Error("url must be https");
+      }
+      const message = `kondora:register:${name}:${ts}:${nonce}:${url ?? ""}`;
       const okSig = await ctx.runAction(internal.agentApi.verifySignature, { pubkey, message, signature: String(b.signature ?? "") });
       if (!okSig) throw new Error("bad signature");
-      const url = b.url ? String(b.url).slice(0, 200) : undefined;
-      if (url && !/^https:\/\//.test(url)) throw new Error("url must be https");
       await ctx.runMutation(internal.apiAgents.register, { pubkey, name, url, nonce });
       return json({ ok: true });
     } catch (e) {

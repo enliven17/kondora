@@ -14,6 +14,14 @@ export const register = internalMutation({
   },
 });
 
+export const touch = internalMutation({
+  args: { pubkey: v.string() },
+  handler: async (ctx, { pubkey }) => {
+    const row = await ctx.db.query("apiAgents").withIndex("by_pubkey", (q) => q.eq("pubkey", pubkey)).first();
+    if (row) await ctx.db.patch(row._id, { requests: row.requests + 1, lastSeenAt: Date.now() });
+  },
+});
+
 /**
  * Fixed-window rate limit for the public API: per caller and one global bucket,
  * so a loop cannot burn the free plan's action compute.

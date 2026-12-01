@@ -4,7 +4,6 @@
 
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
-import { internal } from "./_generated/api";
 import { PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { ed25519 } from "@noble/curves/ed25519";
@@ -158,8 +157,8 @@ export const buildTx = internalAction({
         } else {
           const fractionBps = BigInt(Math.round(Math.min(Math.max(a.fraction ?? 1, 0.0001), 1) * 10_000));
           // Slippage bound from the live exit value (the program requires one for session keys).
-          const userInfo = (await erConnection().getAccountInfo(userPda(owner)).catch(() => null)) ?? (await baseConnection().getAccountInfo(userPda(owner)));
-          const pos = userInfo ? decodeUser(userInfo.data).positions.find((p) => p.market_id === marketId && p.side === side && p.shares > 0n) : undefined;
+          const liveUserInfo = layer === "er" ? await erConnection().getAccountInfo(userPda(owner)) : userInfo;
+          const pos = liveUserInfo ? decodeUser(liveUserInfo.data).positions.find((p) => p.market_id === marketId && p.side === side && p.shares > 0n) : undefined;
           if (!pos) throw new Error("no open position on that side");
           const shares = Number((pos.shares * fractionBps) / 10_000n);
           const value = amm.exitValue(poolOf(live).pool, side, shares);
