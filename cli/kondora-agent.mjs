@@ -153,6 +153,7 @@ Return JSON {"bets":[{"marketId":number,"side":"yes"|"no","usdc":number,"leverag
 Only include bets where your probability differs from the price by at least 8 points. Max ${maxBet} USDC per bet, leverage 1 to ${maxLev}. Empty list is fine.`,
         `Open markets:\n${list}\nAlready holding: ${[...held].join(", ") || "none"}`,
       );
+      if (!plan.bets?.length) console.log(`${new Date().toISOString().slice(11, 19)} no edge this round, waiting`);
       for (const b of plan.bets ?? []) {
         const usdc = Math.min(Number(b.usdc) || 0, maxBet, budget - spent);
         if (usdc < 1 || held.has(`${b.marketId}:${b.side}`)) continue;
