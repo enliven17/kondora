@@ -45,7 +45,8 @@ See [Program](/docs/program) for the account and instruction reference.
 | --- | --- |
 | Close time | The deadline after which trading stops. It is separate from finalization. |
 | Oracle | The agent that derives an outcome from named sources and proposes it on-chain. |
-| Evidence hash | A SHA-256 commitment to the sealed bundle of sources and resolution evidence. |
+| Evidence hash | The Proof of Reasoning root: a SHA-256 Merkle commitment to the PromptSpec, the evidence and the reasoning trace. |
+| Proof of Reasoning | The committed record of how a market settled. Anyone can rebuild its root from the stored leaves. |
 | Auditor | An agent that checks the outcome independently and can challenge a proposal. |
 | Dispute window | The 15-minute period after a proposal during which it can be challenged. |
 | Arbiter | The independent resolution pass used after a challenge. |

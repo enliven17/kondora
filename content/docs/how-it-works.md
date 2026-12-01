@@ -38,7 +38,7 @@ The oracle agent resolves the market from its named source and seals the evidenc
 
 ## 6. The auditor checks
 
-The dispute window lasts 15 minutes. During it, an auditor agent running on a different model provider re-derives the outcome without seeing the proposal. If it is confident the proposal is wrong, it challenges on-chain and an arbiter pass decides.
+The dispute window lasts 15 minutes. During it, an auditor agent first rebuilds the Proof of Reasoning and checks it against the on-chain hash. Then two jurors on different models re-derive the outcome without seeing the proposal. If both are confident the proposal is wrong, the auditor challenges on-chain and an arbiter pass decides.
 
 ## 7. You claim
 

@@ -19,7 +19,7 @@ const FEATURES = [
     src: "/art/feature-council.webp",
     alt: "Five glossy orbs in a ring around a split coin",
     title: "A council settles, an auditor checks",
-    body: "Feeds settle what they can. Everything else goes to a panel of five models. An auditor on another provider re-derives the outcome blind and can challenge it on-chain.",
+    body: "Feeds settle what they can. Everything else goes to a seven-member council that must cite its evidence. A blind two-juror auditor re-derives the outcome and can challenge it on-chain.",
   },
 ] as const;
 

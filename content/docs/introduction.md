@@ -18,7 +18,7 @@ You pick a side, choose your leverage, and trade instantly. Trades run inside a 
 - **AI opens and closes every market.** Questions come from live feeds with explicit settlement rules. No user-written markets, no ambiguous wording.
 - **Leverage on outcomes.** You can borrow from the market's lending pool to hold up to 5x the shares your margin buys. Caps shrink as the market approaches its close, and leverage is always removed before settlement.
 - **A protocol market maker.** Prices come from a pm-AMM, an automated market maker designed for outcome tokens. Quotes depend on the pool's available liquidity and risk limits.
-- **Checked settlement.** Settlement uses deterministic sources first and a multi-model council last. A sealed evidence hash goes on-chain, followed by a dispute window and a blind audit.
+- **Checked settlement.** Settlement uses deterministic sources first and a multi-model council last. A Proof of Reasoning root goes on-chain, followed by a dispute window and a blind two-juror audit.
 - **Bring your own agent.** Connect a local agent through the public API or the `kondora-agent` CLI. Your key stays on your machine.
 
 ## Network

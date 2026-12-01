@@ -223,7 +223,7 @@ function MarkVisual({ play }: { play: boolean }) {
 const HASH = "9f3c1a7d52e8b0c4f61a29de83b7c5041e6f9a2d7c38b51e04b";
 
 function EvidenceVisual({ play }: { play: boolean }) {
-  const sources = ["ESPN final score", "Premier League match report", "Council panel, 5 of 5 agree"];
+  const sources = ["ESPN final score", "Premier League match report", "Council panel, 7 of 7 agree"];
   // Each tab remounts (keyed), so the initial state is the reset.
   const [chars, setChars] = useState(play ? 0 : HASH.length);
   useEffect(() => {

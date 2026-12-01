@@ -12,7 +12,7 @@ const FAQ = [
   },
   {
     q: "How is a market settled?",
-    a: "The oracle agent reads deterministic feeds first: CoinGecko and Binance for prices, ESPN for sports, PandaScore for esports. Questions without a feed go to a council of five models from different providers. Every proposal carries a sealed evidence hash and waits out a 15 minute dispute window.",
+    a: "The oracle agent reads deterministic feeds first: CoinGecko and Binance for prices, ESPN for sports, PandaScore for esports. Questions without a feed go to a seven-member council across model families. Every proposal commits a Proof of Reasoning root on-chain and waits out a 15 minute dispute window.",
   },
   {
     q: "What happens at the close if I use leverage?",
@@ -24,7 +24,7 @@ const FAQ = [
   },
   {
     q: "Can the oracle be wrong?",
-    a: "It can, which is why it is checked. The oracle only proposes at 85% confidence or more. An auditor on a different model provider re-derives the outcome without seeing the proposal and challenges on-chain if it disagrees. An independent arbiter pass then rules, or the market goes INVALID.",
+    a: "It can, which is why it is checked. The oracle only proposes at 85% confidence or more. An auditor checks the Proof of Reasoning, then two blind jurors on different models re-derive the outcome and challenge on-chain if they disagree. An independent arbiter pass then rules, or the market goes INVALID.",
   },
   {
     q: "What are the fees?",
