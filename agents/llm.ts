@@ -11,6 +11,8 @@ export interface ChatOptions {
   user: string;
   /** Provider order to try. Defaults per role. */
   providers?: Provider[];
+  /** Pin a model per provider, so panelists on one provider can still be different model families. */
+  models?: Partial<Record<Provider, string>>;
   temperature?: number;
   maxTokens?: number;
 }
@@ -34,6 +36,8 @@ const DEFAULT_ORDER: Record<Role, Provider[]> = {
 
 const GEMINI_MODELS = () => (env("GEMINI_MODELS") ?? "gemini-2.5-flash,gemini-2.5-flash-lite,gemini-2.0-flash").split(",");
 const GROQ_MODEL = () => env("GROQ_MODEL") ?? "openai/gpt-oss-120b";
+/** A second model family on Groq, so a quorum stays independent when other providers are down. */
+export const GROQ_ALT_MODEL = () => env("GROQ_ALT_MODEL") ?? "qwen/qwen3.8-27b";
 const HARBOR_MODEL = () => env("TOKEN_HARBOR_MODEL") ?? "deepseek-chat";
 const HARBOR_BASE = () => (env("TOKEN_HARBOR_BASE_URL") ?? "https://tokenharbor.ai/v1").replace(/\/$/, "");
 
@@ -101,7 +105,8 @@ export async function chatJson<T>(o: ChatOptions): Promise<ChatResult<T>> {
   for (const provider of o.providers ?? DEFAULT_ORDER[o.role]) {
     const ks = keys(provider, o.role);
     if (!ks.length) continue;
-    const models = provider === "gemini" ? GEMINI_MODELS() : [provider === "groq" ? GROQ_MODEL() : HARBOR_MODEL()];
+    const pinned = o.models?.[provider];
+    const models = pinned ? [pinned] : provider === "gemini" ? GEMINI_MODELS() : [provider === "groq" ? GROQ_MODEL() : HARBOR_MODEL()];
     // Start at a random key so load spreads across the list.
     const start = Math.floor(Math.random() * ks.length);
     for (const model of models) {
