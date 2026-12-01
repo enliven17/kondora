@@ -45,7 +45,7 @@ export interface Resolution {
   reasoning: string;
   evidence: Evidence[];
   /** Panel transcript for council resolutions. */
-  panel?: { agent: string; model: string; probability: number; reasoning: string }[];
+  panel?: { agent: string; model: string; probability: number; reasoning: string; citations?: number[] }[];
 }
 
 export const HOUR = 3600;
